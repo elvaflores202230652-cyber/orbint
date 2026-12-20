@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#12233f">
+    <meta name="description" content="Control local y sencillo de entradas y salidas para tu negocio.">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+    <title>Orbint — Control diario</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="Orbint, inicio">
+          <span class="brand-mark" aria-hidden="true">O</span>
+          <span><strong>Orbint</strong><small>Control de negocio</small></span>
+        </a>
+        <span class="local-badge"><span aria-hidden="true"></span> Guardado en este dispositivo</span>
+      </header>
+
+      <main>
+        <section class="intro">
+          <div>
+            <p class="eyebrow">ASISTENTE LOCAL · DOT</p>
+            <h1>Tu caja, clara y al día.</h1>
+            <p class="intro-copy">Escribe o dicta una entrada o salida. Dot guarda tus movimientos y los prepara para Excel.</p>
+          </div>
+          <button id="install-button" class="button button-outline install-button" type="button" hidden>Instalar Orbint</button>
+        </section>
+
+        <section class="summary-grid" aria-label="Resumen de movimientos">
+          <article class="summary-card">
+            <span class="summary-label">Entradas de hoy</span>
+            <strong id="today-in" class="summary-value">$0.00</strong>
+            <span class="summary-note">Dinero recibido</span>
+          </article>
+          <article class="summary-card">
+            <span class="summary-label">Salidas de hoy</span>
+            <strong id="today-out" class="summary-value">$0.00</strong>
+            <span class="summary-note">Dinero pagado</span>
+          </article>
+          <article class="summary-card summary-card-dark">
+            <span class="summary-label">Balance registrado</span>
+            <strong id="balance" class="summary-value">$0.00</strong>
+            <span class="summary-note">Entradas menos salidas</span>
+          </article>
+        </section>
+
+        <section class="entry-card" aria-labelledby="entry-title">
+          <div class="section-heading">
+            <div class="dot-avatar" aria-hidden="true">D</div>
+            <div>
+              <p class="eyebrow">DOT</p>
+              <h2 id="entry-title">¿Qué movimiento registramos?</h2>
+            </div>
+          </div>
+          <form id="movement-form">
+            <label class="sr-only" for="command">Describe la entrada o salida</label>
+            <div class="command-row">
+              <input id="command" name="command" type="text" autocomplete="off" placeholder="Ej.: entra 125 venta efectivo" required>
+              <button id="voice-button" class="button button-outline voice-button" type="button" aria-label="Dictar movimiento" aria-pressed="false">
+                <span aria-hidden="true">🎙</span> Hablar
+              </button>
+              <button class="button button-primary" type="submit">Registrar</button>
+            </div>
+            <p id="voice-help" class="voice-help">Dictado opcional: Chrome puede enviar el audio a su servicio de reconocimiento. Revisa el texto antes de registrar.</p>
+            <div class="form-details">
+              <label for="movement-date">Fecha
+                <input id="movement-date" name="date" type="date" required>
+              </label>
+              <p class="input-hint">Prueba: <button class="example-command" type="button" data-command="entra 125 venta efectivo">entra 125 venta efectivo</button> · <button class="example-command" type="button" data-command="sale 18.50 transporte">sale 18.50 transporte</button></p>
+            </div>
+            <p id="form-message" class="form-message" role="status" aria-live="polite"></p>
+          </form>
+        </section>
+
+        <section class="records-section" aria-labelledby="records-title">
+          <div class="records-heading">
+            <div>
+              <p class="eyebrow">ACTIVIDAD</p>
+              <h2 id="records-title">Movimientos</h2>
+            </div>
+            <div class="toolbar">
+              <label class="filter-label" for="date-filter">Mostrar
+                <select id="date-filter">
+                  <option value="all">Todos</option>
+                  <option value="today">Hoy</option>
+                </select>
+              </label>
+              <button id="export-button" class="button button-outline" type="button">Descargar CSV</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Fecha y hora</th>
+                  <th scope="col">Tipo</th>
+                  <th scope="col">Concepto</th>
+                  <th scope="col">Medio</th>
+                  <th scope="col" class="amount-column">Monto</th>
+                  <th scope="col" aria-label="Acciones"></th>
+                </tr>
+              </thead>
+              <tbody id="movement-list"></tbody>
+            </table>
+            <div id="empty-state" class="empty-state">
+              <span class="empty-icon" aria-hidden="true">↗</span>
+              <strong>Aún no hay movimientos</strong>
+              <span>Escribe tu primera entrada o salida arriba.</span>
+            </div>
+          </div>
+          <p class="privacy-note">Los datos se guardan en este navegador. Usa “Descargar CSV” o “Descargar Excel actualizado” para respaldarlos; las copias no se actualizan por sí solas.</p>
+        </section>
+
+        <section class="workbook-card" aria-labelledby="workbook-title">
+          <div class="workbook-icon" aria-hidden="true">XLS</div>
+          <div class="workbook-copy">
+            <h2 id="workbook-title">Tu libro de Excel</h2>
+            <p>Genera una copia del libro con todos tus movimientos en la hoja “MOVIMIENTOS CAJA”, lista para abrir en Excel.</p>
+          </div>
+          <button id="download-workbook-button" class="button button-outline" type="button">Descargar Excel actualizado</button>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <span>Orbint · Dot funciona localmente con comandos sencillos.</span>
+        <button id="clear-button" class="text-button" type="button">Borrar movimientos</button>
+      </footer>
+    </div>
+    <script src="app.js" defer></script>
+  </body>
+</html>
