@@ -767,11 +767,15 @@ function normalizeSpanish(text) {
 
 function answerLocalQuestion(question) {
   const normalized = normalizeSpanish(question);
+  const asksWhoOwesMe = /\b(quien(?:es)?\s+me\s+debe(?:n)?|me\s+debe(?:n)?)\b/.test(normalized);
+  const asksWhoIDebt = /\b(?:a\s+quien(?:es)?(?:\s+le)?\s+debo(?:\s+dinero)?|debo\s+(?:dinero|pagar))\b/.test(normalized);
   if (/\b(credito|creditos|cobrar|cobro|cobros|por pagar|por cobrar|pendiente|pendientes)\b/.test(normalized) ||
       /\bdebo\s+(cobrar|pagar)\b/.test(normalized) ||
-      /\ba quien\s+(le\s+)?(cobro|pago)\b/.test(normalized)) {
-    const collectOnly = /\b(cobrar|cobro|por cobrar)\b/.test(normalized);
-    const payOnly = /\b(pagar|pago|por pagar)\b/.test(normalized);
+      /\ba quien\s+(le\s+)?(cobro|pago)\b/.test(normalized) ||
+      asksWhoOwesMe || asksWhoIDebt) {
+    const collectOnly = /\b(cobrar|cobro|por cobrar)\b/.test(normalized) || asksWhoOwesMe;
+    const payOnly = /\b(pagar|pago|por pagar)\b/.test(normalized) ||
+      (asksWhoIDebt && !collectOnly);
     let pending = credits.filter((credit) => credit.status === "pending");
     if (collectOnly && !payOnly) pending = pending.filter((credit) => credit.direction === "collect");
     if (payOnly && !collectOnly) pending = pending.filter((credit) => credit.direction === "pay");
@@ -787,13 +791,19 @@ function answerLocalQuestion(question) {
     const details = pending.slice(0, 5).map((credit) =>
       `${credit.direction === "collect" ? "Cobrar a" : "Pagar a"} ${credit.party}: ${formatMoney(credit.amount)} (${formatReminderDate(new Date(credit.dueAt))})`
     );
+    if (payOnly && !collectOnly) {
+      return `Debes pagar a ${toPay.length} persona${toPay.length === 1 ? "" : "s"} (${formatMoney(totalPay)} en total):\n${details.join("\n")}`;
+    }
+    if (collectOnly && !payOnly) {
+      return `Te deben ${formatMoney(totalCollect)} en total:\n${details.join("\n")}`;
+    }
     return `Pendientes: ${toCollect.length} por cobrar (${formatMoney(totalCollect)}) y ${toPay.length} por pagar (${formatMoney(totalPay)}).\n${details.join("\n")}`;
   }
   if (/\b(hola|buenas|buenos dias|buenas tardes|buenas noches)\b/.test(normalized)) {
     return "¡Hola! Puedo resumir tus entradas y salidas por fecha, calcular el balance o mostrar los movimientos recientes. Por ejemplo: “¿Cuánto gasté esta semana?”";
   }
   if (/\b(ayuda|que puedes hacer|como te uso)\b/.test(normalized)) {
-    return "Puedo consultar movimientos y créditos pendientes aquí. Prueba “¿Cuánto entró hoy?”, “¿Cuál es mi balance de este mes?”, “¿A quién debo pagar?” o “Muéstrame los últimos movimientos”. Para crear un crédito escribe “di a crédito 250 venta” o “me dieron a crédito 400 compra” y completa el recordatorio. Todo se calcula en este dispositivo.";
+    return "Puedo consultar movimientos y créditos pendientes aquí. Prueba “¿Cuánto entró hoy?”, “¿Cuál es mi balance de este mes?”, “¿A quién le debo dinero?” o “¿Quién me debe?”. Para crear un crédito escribe “di a crédito 250 venta” o “me dieron a crédito 400 compra” y completa el recordatorio. Todo se calcula en este dispositivo.";
   }
 
   const { start, end, label } = getQuestionPeriod(normalized);
