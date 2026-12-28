@@ -8,7 +8,7 @@ Abre el sitio de Orbint en un navegador compatible. En Chrome para Android, abre
 
 Pulsa **Hablar** para dictar un movimiento; revisa el texto y confirma con **Registrar**. El navegador puede enviar el audio a su proveedor de reconocimiento de voz.
 
-Dot responde con reglas locales sencillas y no requiere una cuenta, conexión a OpenAI ni pagos. En el chat hay preguntas rápidas y también puedes escribir **“¿A quién le debo?”**, **“¿Quién me debe?”**, **“¿Cuál es mi balance?”**, **“¿Cuánto entró hoy?”** y **“¿Cuánto salió esta semana?”**. El balance sin período usa todos los movimientos registrados; si especificas un período, limita el cálculo a ese período. Para los créditos usa las cuentas pendientes guardadas en este dispositivo. Las preguntas y respuestas locales no se mandan a ningún servicio.
+Dot responde con reglas locales sencillas y no requiere una cuenta, conexión a OpenAI ni pagos. En el chat hay preguntas rápidas y también puedes escribir **“¿A quién le debo?”**, **“¿Quién me debe?”**, **“¿Cuál es mi balance?”**, **“¿Cuánto entró hoy?”** y **“¿Cuánto salió esta semana?”**. Después de una consulta de entradas, salidas, balance o movimientos, puedes hacer una pregunta de seguimiento como **“¿y ayer?”**, **“¿y esta semana?”** o **“¿y el mes pasado?”** y Dot conserva el tema de la pregunta anterior. El balance sin período usa todos los movimientos registrados; si especificas un período, limita el cálculo a ese período. Para los créditos usa las cuentas pendientes guardadas en este dispositivo. Las preguntas y respuestas locales no se mandan a ningún servicio.
 
 ## Créditos y recordatorios
 

@@ -44,6 +44,7 @@ let recognition = null;
 let pendingCreditDraft = null;
 let pendingClearSnapshot = null;
 let clearBackupReady = false;
+let lastDotQueryTopic = null;
 
 try {
   localStorage.removeItem("orbint.dot-ai-config.v1");
@@ -780,8 +781,11 @@ dotChatForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const question = dotChatInput.value.trim();
   if (!question) return;
+  const resolvedQuestion = resolveDotFollowUp(question);
+  const topic = getDotQueryTopic(question);
+  if (topic) lastDotQueryTopic = topic;
   addChatMessage("Tú", question, true);
-  addChatMessage("Dot", answerLocalQuestion(question), false);
+  addChatMessage("Dot", answerLocalQuestion(resolvedQuestion), false);
   dotChatInput.value = "";
   dotChatInput.focus();
 });
@@ -799,6 +803,36 @@ function addChatMessage(author, text, isUser) {
 
 function normalizeSpanish(text) {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+function getDotQueryTopic(question) {
+  const normalized = normalizeSpanish(question);
+  if (/\b(quien(?:es)?\s+me\s+debe(?:n)?|me\s+debe(?:n)?|quien\s+tiene\s+que\s+pagarme)\b/.test(normalized)) return "collect";
+  if (/\b(?:a\s+quien(?:es)?(?:\s+(?:le|les))?\s+debo(?:\s+dinero)?|debo\s+(?:dinero|pagar)|cuanto\s+debo|cuanto\s+(?:le|les)\s+debo|cuanto\s+tengo\s+por\s+pagar)\b/.test(normalized)) return "pay";
+  if (/\b(credito|creditos|deuda|deudas|deudor|deudores|cobrar|cobro|cobros|por pagar|por cobrar|pendiente|pendientes)\b/.test(normalized)) return "credits";
+  if (/\b(gasto|gastos|gaste|gastaste|salida|salidas|salio|salieron|egreso|egresos|pago|pague|pagaste|compre|compras|cuanto\s+(?:dinero\s+)?(?:pague|gaste)|cuanto\s+salio)\b/.test(normalized)) return "out";
+  if (/\b(entrada|entradas|entra|entro|entraron|ingreso|ingresos|ingrese|ingresaron|recibi|recibio|recibieron|venta|ventas|vendi|vendiste|cuanto\s+(?:dinero\s+)?(?:entre|ingrese|recibi)|cuanto\s+entro)\w*\b/.test(normalized)) return "in";
+  if (/\b(balance|saldo|diferencia|neto|tengo|quedo|quedan|resta|disponible|cuanto\s+(?:dinero\s+)?me\s+queda|cuanto\s+dinero\s+tengo|como\s+va\s+la\s+caja)\b/.test(normalized)) return "balance";
+  if (/\b(ultimo|ultimos|reciente|recientes|lista|listar|muestra|mostrar|detalle|movimientos|historial)\b/.test(normalized)) return "list";
+  return null;
+}
+
+function resolveDotFollowUp(question) {
+  if (!["out", "in", "balance", "list"].includes(lastDotQueryTopic)) return question;
+  const normalized = normalizeSpanish(question)
+    .replace(/[¿?¡!,.;:]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const periodPattern = /^(?:y\s+)?(?:(?:en|durante)\s+)?(?:(?:el|la)\s+)?(hoy|ayer|esta semana|esta quincena|este mes|semana pasada|mes pasado|semana|semanal|mes|mensual|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)$/;
+  const periodMatch = normalized.match(periodPattern);
+  if (!periodMatch) return question;
+  const hasNewTopic = /\b(balance|saldo|entrada|entradas|ingreso|ingresos|venta|salida|salidas|gasto|gastos|pago|pagos|movimiento|movimientos|credito|creditos|deuda|deudas|cobrar|pagar|debo|deben)\b/.test(normalized);
+  if (hasNewTopic) return question;
+  const period = periodMatch[1];
+  if (lastDotQueryTopic === "out") return `¿Cuánto salió ${period}?`;
+  if (lastDotQueryTopic === "in") return `¿Cuánto entró ${period}?`;
+  if (lastDotQueryTopic === "balance") return `¿Cuál es mi balance ${period}?`;
+  return `Muéstrame los movimientos ${period}.`;
 }
 
 function answerLocalQuestion(question) {
@@ -852,7 +886,7 @@ function answerLocalQuestion(question) {
   if (!wantsOut && !wantsIn && !wantsBalance && !wantsList) {
     return "Todavía no reconozco esa pregunta. Puedo revisar “¿A quién le debo?”, “¿Quién me debe?”, “¿Cuál es mi balance total?”, “¿Cuánto entró hoy?” o “¿Cuánto salió esta semana?”.";
   }
-  const hasExplicitPeriod = /\b(hoy|ayer|semana|semanal|ultimos 7 dias|ultimas 7 dias|mes|mensual|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b/.test(normalized);
+  const hasExplicitPeriod = /\b(hoy|ayer|semana|semanal|quincena|ultimos 7 dias|ultimas 7 dias|mes|mensual|pasado|pasada|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b/.test(normalized);
   const { start, end, label } = getQuestionPeriod(normalized);
   const allTimeBalance = wantsBalance && !hasExplicitPeriod;
   let results = allTimeBalance
@@ -908,20 +942,44 @@ function answerLocalQuestion(question) {
 
 function getQuestionPeriod(question) {
   const today = localDateString();
+  const now = new Date();
   if (/\b(ayer)\b/.test(question)) {
-    const date = new Date();
+    const date = new Date(now);
     date.setDate(date.getDate() - 1);
     const day = localDateString(date);
     return { start: day, end: day, label: "ayer" };
   }
+  if (/\b(semana pasada|la semana pasada)\b/.test(question)) {
+    const endDate = new Date(now);
+    const daysSinceMonday = (endDate.getDay() + 6) % 7;
+    endDate.setDate(endDate.getDate() - daysSinceMonday - 1);
+    const startDate = new Date(endDate);
+    startDate.setDate(startDate.getDate() - 6);
+    return { start: localDateString(startDate), end: localDateString(endDate), label: "la semana pasada" };
+  }
+  if (/\b(quincena|esta quincena)\b/.test(question)) {
+    const firstDay = now.getDate() <= 15 ? 1 : 16;
+    const lastDay = now.getDate();
+    const start = localDateString(new Date(now.getFullYear(), now.getMonth(), firstDay));
+    const end = localDateString(new Date(now.getFullYear(), now.getMonth(), lastDay));
+    return { start, end, label: "esta quincena" };
+  }
   if (/\b(semana|semanal|ultimos 7 dias|ultimas 7 dias)\b/.test(question)) {
-    const endDate = new Date();
+    const endDate = new Date(now);
     const startDate = new Date(endDate);
     startDate.setDate(startDate.getDate() - 6);
     return { start: localDateString(startDate), end: localDateString(endDate), label: "los últimos 7 días" };
   }
+  if (/\b(mes pasado|el mes pasado)\b/.test(question)) {
+    const previousMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const lastDay = new Date(previousMonth.getFullYear(), previousMonth.getMonth() + 1, 0);
+    return {
+      start: localDateString(previousMonth),
+      end: localDateString(lastDay),
+      label: "el mes pasado",
+    };
+  }
   if (/\b(mes|mensual)\b/.test(question)) {
-    const now = new Date();
     const start = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
     return { start, end: today, label: "este mes" };
   }
