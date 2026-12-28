@@ -804,7 +804,7 @@ function normalizeSpanish(text) {
 function answerLocalQuestion(question) {
   const normalized = normalizeSpanish(question);
   const asksWhoOwesMe = /\b(quien(?:es)?\s+me\s+debe(?:n)?|me\s+debe(?:n)?|quien\s+tiene\s+que\s+pagarme)\b/.test(normalized);
-  const asksWhoIDebt = /\b(?:a\s+quien(?:es)?(?:\s+le)?\s+debo(?:\s+dinero)?|debo\s+(?:dinero|pagar)|cuanto\s+debo|cuanto\s+le\s+debo|cuanto\s+tengo\s+por\s+pagar)\b/.test(normalized);
+  const asksWhoIDebt = /\b(?:a\s+quien(?:es)?(?:\s+(?:le|les))?\s+debo(?:\s+dinero)?|debo\s+(?:dinero|pagar)|cuanto\s+debo|cuanto\s+(?:le|les)\s+debo|cuanto\s+tengo\s+por\s+pagar)\b/.test(normalized);
   if (/\b(credito|creditos|deuda|deudas|deudor|deudores|cobrar|cobro|cobros|por pagar|por cobrar|pendiente|pendientes)\b/.test(normalized) ||
       /\bdebo\s+(cobrar|pagar)\b/.test(normalized) ||
       /\ba quien\s+(le\s+)?(cobro|pago)\b/.test(normalized) ||
