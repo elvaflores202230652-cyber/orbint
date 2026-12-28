@@ -93,11 +93,12 @@ h2 { margin-bottom: 0; font-size: 17px; letter-spacing: -.25px; }
 .credit-main strong, .credit-main span { display: block; }
 .credit-main strong { color: var(--ink); font-size: 13px; overflow-wrap: anywhere; }
 .credit-main span { margin-top: 3px; color: var(--muted); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
-.credit-actions { display: flex; align-items: center; gap: 9px; flex-shrink: 0; }
+.credit-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; flex-shrink: 0; }
 .credit-status { color: #8b671e; font-size: 10px; font-weight: 750; }
 .credit-status.overdue { color: var(--red); }
 .credit-status.settled { color: var(--green); }
 .credit-settle-button { min-height: 34px; padding: 0 10px; border-color: #cfe9dd; background: #f1faf5; color: #26744f; font-size: 11px; }
+.calendar-reminder-button { min-height: 34px; padding: 0 10px; font-size: 11px; }
 .credits-empty-state { margin: 4px 0; color: var(--muted); font-size: 12px; }
 .credit-export-button { margin-top: 12px; }
 

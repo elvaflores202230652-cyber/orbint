@@ -16,7 +16,9 @@ El chat de Dot consulta y resume movimientos usando reglas locales sencillas. **
 - `me dieron a crédito 400 compra` prepara una cuenta por pagar.
 - Completa el cliente/proveedor, concepto y monto, y elige un intervalo en minutos, horas, días o semanas; para meses o una fecha concreta, usa el calendario.
 - Los créditos quedan separados del saldo de caja hasta liquidarlos. Al marcarlos como cobrados o pagados, Orbint crea también el movimiento correspondiente en caja.
-- Los recordatorios aparecen mientras Orbint está abierto. Puedes activar notificaciones del navegador; no se garantiza el aviso con la app cerrada.
+- Los recordatorios aparecen mientras Orbint está abierto. Para recibir un aviso con Orbint cerrada, pulsa **Descargar .ics** en el crédito pendiente, abre el archivo descargado y confirma añadir el evento al calendario. En el teléfono, usa la app Archivos/Descargas para abrirlo y selecciona tu app de calendario si te lo pide.
+- El evento de calendario no incluye el monto, el nombre del cliente/proveedor ni el concepto. Si liquidas el crédito antes de su fecha, elimina manualmente ese evento del calendario: Orbint no puede cancelar eventos que ya importaste.
+- Puedes activar las notificaciones del navegador como alternativa mientras Orbint esté abierta.
 - Dot puede listar los créditos pendientes. Puedes exportarlos con **Descargar créditos CSV**. Esos datos permanecen localmente en el dispositivo.
 
 ## Datos y privacidad

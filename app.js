@@ -472,6 +472,13 @@ function renderCredits() {
       button.textContent = credit.direction === "collect" ? "Marcar cobrado" : "Marcar pagado";
       button.addEventListener("click", () => settleCredit(credit.id));
       actions.append(button);
+      const calendarButton = document.createElement("button");
+      calendarButton.className = "button button-outline calendar-reminder-button";
+      calendarButton.type = "button";
+      calendarButton.textContent = "Descargar .ics";
+      calendarButton.setAttribute("aria-label", `Descargar recordatorio de calendario para ${credit.direction === "collect" ? "cobrar" : "pagar"} a ${credit.party}`);
+      calendarButton.addEventListener("click", () => downloadCalendarReminder(credit));
+      actions.append(calendarButton);
     }
     item.append(main, actions);
     creditsList.append(item);
@@ -519,6 +526,66 @@ function settleCredit(id) {
   render();
   renderCredits();
   showMessage(`${target.direction === "collect" ? "Cobro" : "Pago"} registrado en caja y marcado como completado.`);
+}
+
+function downloadCalendarReminder(credit) {
+  const dueAt = new Date(credit.dueAt);
+  if (!Number.isFinite(dueAt.getTime())) {
+    showMessage("La fecha del recordatorio no es válida.", true);
+    return;
+  }
+  const formatIcsDate = (date) => date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Orbint//Dot Reminder//ES",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    "BEGIN:VEVENT",
+    `UID:${escapeIcsText(credit.id)}@orbint.local`,
+    `DTSTAMP:${formatIcsDate(new Date())}`,
+    `DTSTART:${formatIcsDate(dueAt)}`,
+    `DTEND:${formatIcsDate(new Date(dueAt.getTime() + 15 * 60_000))}`,
+    "SUMMARY:Recordatorio de Orbint",
+    "DESCRIPTION:Abre Orbint para revisar tu recordatorio pendiente. Los detalles permanecen guardados en la aplicacion.",
+    "STATUS:CONFIRMED",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "DESCRIPTION:Abre Orbint para revisar un recordatorio pendiente.",
+    "TRIGGER:PT0S",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ];
+  const calendar = lines.map(foldIcsLine).join("\r\n") + "\r\n";
+  downloadBlob(
+    new Blob([calendar], { type: "text/calendar;charset=utf-8" }),
+    `orbint-recordatorio-${credit.id}.ics`
+  );
+  showMessage("Se descargó el .ics. Ábrelo en el teléfono y confirma añadirlo al calendario para recibir el aviso.");
+}
+
+function escapeIcsText(value) {
+  return String(value).replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
+}
+
+function foldIcsLine(line) {
+  const chunks = [];
+  let current = "";
+  let byteLength = 0;
+  for (const character of line) {
+    const characterBytes = new TextEncoder().encode(character).length;
+    if (byteLength + characterBytes > 75) {
+      chunks.push(current);
+      current = ` ${character}`;
+      byteLength = 1 + characterBytes;
+    } else {
+      current += character;
+      byteLength += characterBytes;
+    }
+  }
+  chunks.push(current);
+  return chunks.join("\r\n");
 }
 
 function checkDueReminders() {
