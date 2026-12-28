@@ -33,6 +33,7 @@ La clave de OpenAI permanece como secreto en Cloudflare; Orbint solo guarda el c
 - Los recordatorios aparecen mientras Orbint está abierto. Para recibir un aviso con Orbint cerrada, pulsa **Descargar .ics** en el crédito pendiente, abre el archivo descargado y confirma añadir el evento al calendario. En el teléfono, usa la app Archivos/Descargas para abrirlo y selecciona tu app de calendario si te lo pide.
 - El evento de calendario no incluye el monto, el nombre del cliente/proveedor ni el concepto. Si liquidas el crédito antes de su fecha, elimina manualmente ese evento del calendario: Orbint no puede cancelar eventos que ya importaste.
 - Puedes activar las notificaciones del navegador como alternativa mientras Orbint esté abierta.
+- Si escribes o dictas “borra todo” o “borra movimientos”, Orbint no borra de inmediato: abre una confirmación, genera y descarga primero un Excel de respaldo de la caja y luego exige una segunda confirmación. Si el Excel no se puede generar, conserva los movimientos. Este flujo borra solo movimientos de caja; no borra créditos ni la configuración de Dot.
 - Dot puede consultar los créditos pendientes. Puedes exportarlos con **Descargar créditos CSV**. Esos datos permanecen localmente en el dispositivo mientras no conectes la IA en la nube.
 
 ## Datos y privacidad

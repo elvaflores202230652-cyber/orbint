@@ -40,6 +40,11 @@ const creditsList = document.querySelector("#credits-list");
 const creditsEmptyState = document.querySelector("#credits-empty-state");
 const reminderAlerts = document.querySelector("#reminder-alerts");
 const notificationsButton = document.querySelector("#enable-notifications-button");
+const clearConfirmationDialog = document.querySelector("#clear-confirm-dialog");
+const clearConfirmationMessage = document.querySelector("#clear-confirm-message");
+const cancelClearButton = document.querySelector("#cancel-clear-button");
+const backupClearButton = document.querySelector("#backup-clear-button");
+const confirmClearButton = document.querySelector("#confirm-clear-button");
 
 let movements = loadMovements();
 let credits = loadCredits();
@@ -47,12 +52,19 @@ let deferredInstallPrompt = null;
 let recognition = null;
 let pendingCreditDraft = null;
 let dotAIConfig = loadDotAIConfig();
+let pendingClearSnapshot = null;
+let clearBackupReady = false;
 
 function localDateString(date = new Date()) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function isClearMovementsCommand(value) {
+  const normalized = normalizeSpanish(value);
+  return /\b(?:borra|borrar|borre|borres|elimina|eliminar|elimine|elimines|limpia|limpiar)\s+(?:(?:por favor|absolutamente)\s+)*(?:todo(?:s)?(?:\s+los)?(?:\s+movimientos)?|todas(?:\s+las)?(?:\s+entradas)?|los movimientos|movimientos|el historial|historial)\b/.test(normalized);
 }
 
 function loadMovements() {
@@ -299,6 +311,11 @@ function deleteMovement(id) {
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
+  if (isClearMovementsCommand(commandInput.value)) {
+    commandInput.value = "";
+    beginClearConfirmation();
+    return;
+  }
   const parsed = parseCommand(commandInput.value);
   if (parsed.error) {
     showMessage(parsed.error, true);
@@ -719,6 +736,11 @@ if (SpeechRecognition) {
     const transcript = event.results[0]?.[0]?.transcript?.trim();
     if (!transcript) {
       showMessage("No entendí el dictado. Inténtalo otra vez o escribe el movimiento.", true);
+      return;
+    }
+    if (isClearMovementsCommand(transcript)) {
+      commandInput.value = "";
+      beginClearConfirmation();
       return;
     }
     commandInput.value = transcript;
@@ -1362,17 +1384,89 @@ function downloadBlob(blob, filename) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-document.querySelector("#clear-button").addEventListener("click", () => {
+function beginClearConfirmation() {
   if (movements.length === 0) {
-    showMessage("No hay movimientos que borrar.", true);
+    showMessage("No hay movimientos de caja que borrar.", true);
     return;
   }
-  if (!window.confirm(`¿Borrar los ${movements.length} movimientos guardados en este dispositivo? Esta acción no se puede deshacer.`)) return;
+  if (movements.length > 2000) {
+    showMessage("No se puede borrar: el Excel de respaldo admite hasta 2,000 movimientos. Descarga un CSV antes de borrar o reduce la cantidad.", true);
+    return;
+  }
+  pendingClearSnapshot = [...movements];
+  clearBackupReady = false;
+  clearConfirmationMessage.textContent =
+    `Orbint preparará un Excel de respaldo con los ${pendingClearSnapshot.length} movimientos de caja. No se borrarán hasta que descargues el respaldo y confirmes en el siguiente paso.`;
+  backupClearButton.hidden = false;
+  backupClearButton.disabled = false;
+  backupClearButton.textContent = "Descargar respaldo Excel";
+  confirmClearButton.hidden = true;
+  clearConfirmationDialog.showModal();
+  backupClearButton.focus();
+}
+
+cancelClearButton.addEventListener("click", () => {
+  pendingClearSnapshot = null;
+  clearBackupReady = false;
+  clearConfirmationDialog.close();
+  showMessage("Se canceló el borrado. Tus movimientos siguen guardados.");
+});
+
+backupClearButton.addEventListener("click", async () => {
+  if (!pendingClearSnapshot || pendingClearSnapshot.length === 0) return;
+  backupClearButton.disabled = true;
+  backupClearButton.textContent = "Preparando Excel…";
+  try {
+    const workbook = await buildUpdatedWorkbook(pendingClearSnapshot);
+    const backupName = `orbint-respaldo-antes-de-borrar-${localDateString()}.xlsx`;
+    downloadBlob(workbook, backupName);
+    clearBackupReady = true;
+    clearConfirmationMessage.textContent =
+      `Se preparó y descargó ${backupName} con ${pendingClearSnapshot.length} movimientos. Revisa que aparezca en Descargas; solo después confirma el borrado.`;
+    backupClearButton.hidden = true;
+    confirmClearButton.hidden = false;
+    confirmClearButton.focus();
+  } catch (error) {
+    console.error("No se pudo preparar el Excel de respaldo; se canceló el borrado.", error);
+    clearConfirmationMessage.textContent =
+      `No se pudo preparar el Excel de respaldo: ${error.message} No se borró ningún movimiento.`;
+    backupClearButton.disabled = false;
+    backupClearButton.textContent = "Intentar respaldo de nuevo";
+    showMessage("No se pudo crear el respaldo; tus movimientos siguen guardados.", true);
+  }
+});
+
+confirmClearButton.addEventListener("click", () => {
+  if (!clearBackupReady || !pendingClearSnapshot) {
+    showMessage("Primero descarga el Excel de respaldo.", true);
+    return;
+  }
+  if (JSON.stringify(movements) !== JSON.stringify(pendingClearSnapshot)) {
+    pendingClearSnapshot = null;
+    clearBackupReady = false;
+    clearConfirmationDialog.close();
+    showMessage("Los movimientos cambiaron después del respaldo. No se borró nada; inicia de nuevo para guardar una copia actualizada.", true);
+    return;
+  }
   const previous = movements;
   movements = [];
-  if (saveMovements()) showMessage("Movimientos borrados.");
-  else movements = previous;
+  if (!saveMovements()) {
+    movements = previous;
+    render();
+    return;
+  }
   render();
+  pendingClearSnapshot = null;
+  clearBackupReady = false;
+  clearConfirmationDialog.close();
+  showMessage("Movimientos borrados. El respaldo Excel permanece en Descargas.");
+});
+
+document.querySelector("#clear-button").addEventListener("click", beginClearConfirmation);
+
+clearConfirmationDialog.addEventListener("cancel", () => {
+  pendingClearSnapshot = null;
+  clearBackupReady = false;
 });
 
 window.addEventListener("beforeinstallprompt", (event) => {

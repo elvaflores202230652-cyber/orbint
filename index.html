@@ -228,9 +228,21 @@
 
       <footer class="footer">
         <span>Orbint · Dot, caja y recordatorios se procesan en este dispositivo.</span>
-        <button id="clear-button" class="text-button" type="button">Borrar movimientos</button>
+        <button id="clear-button" class="text-button" type="button">Respaldar y borrar movimientos</button>
       </footer>
     </div>
+    <dialog id="clear-confirm-dialog" class="clear-confirm-dialog" aria-labelledby="clear-confirm-title">
+      <form method="dialog" class="clear-confirm-content">
+        <h2 id="clear-confirm-title">Respaldo antes de borrar</h2>
+        <p id="clear-confirm-message">Primero descargarás una copia de Excel con tus movimientos. No se borrará nada hasta que confirmes en el siguiente paso.</p>
+        <p class="clear-confirm-warning">Esta acción solo borra movimientos de caja. Tus créditos, Dot y configuración permanecerán guardados.</p>
+        <div class="clear-confirm-actions">
+          <button id="cancel-clear-button" class="button button-outline" type="button">Cancelar</button>
+          <button id="backup-clear-button" class="button button-primary" type="button">Descargar respaldo Excel</button>
+          <button id="confirm-clear-button" class="button button-danger" type="button" hidden>Confirmar borrado</button>
+        </div>
+      </form>
+    </dialog>
     <script src="app.js" defer></script>
   </body>
 </html>
