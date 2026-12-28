@@ -231,7 +231,12 @@ function render() {
     deleteButton.type = "button";
     deleteButton.textContent = "×";
     deleteButton.setAttribute("aria-label", `Borrar movimiento: ${item.type} ${formatMoney(item.amount)} ${item.description}`);
-    deleteButton.addEventListener("click", () => deleteMovement(item.id));
+    if (item.sourceCreditId) {
+      deleteButton.disabled = true;
+      deleteButton.title = "Este movimiento está vinculado a un crédito liquidado.";
+    } else {
+      deleteButton.addEventListener("click", () => deleteMovement(item.id));
+    }
     actionCell.append(deleteButton);
     row.append(dateCell, typeCell, descriptionCell, paymentCell, amountCell, actionCell);
     list.append(row);
@@ -322,10 +327,25 @@ function getCreditDueDate() {
   }
   const quantity = Number(creditQuantityInput.value);
   if (!Number.isInteger(quantity) || quantity < 1) return null;
-  const multipliers = { minutes: 60_000, hours: 3_600_000, days: 86_400_000, weeks: 604_800_000 };
-  const multiplier = multipliers[creditIntervalSelect.value];
-  if (!multiplier || quantity * multiplier > 10 * 365.25 * 86_400_000) return null;
-  return new Date(Date.now() + quantity * multiplier);
+  const dueAt = new Date();
+  switch (creditIntervalSelect.value) {
+    case "minutes":
+      dueAt.setMinutes(dueAt.getMinutes() + quantity);
+      break;
+    case "hours":
+      dueAt.setHours(dueAt.getHours() + quantity);
+      break;
+    case "days":
+      dueAt.setDate(dueAt.getDate() + quantity);
+      break;
+    case "weeks":
+      dueAt.setDate(dueAt.getDate() + quantity * 7);
+      break;
+    default:
+      return null;
+  }
+  if (dueAt.getTime() - Date.now() > 10 * 365.25 * 86_400_000) return null;
+  return dueAt;
 }
 
 function formatReminderDate(date) {
@@ -459,18 +479,46 @@ function renderCredits() {
 }
 
 function settleCredit(id) {
-  const originalCredits = credits;
-  const now = new Date().toISOString();
-  credits = credits.map((credit) =>
-    credit.id === id ? { ...credit, status: "settled", settledAt: now } : credit
+  const target = credits.find((credit) => credit.id === id && credit.status === "pending");
+  if (!target) return;
+  const now = new Date();
+  const movement = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    date: localDateString(now),
+    time: now.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit", hour12: false }),
+    type: target.direction === "collect" ? "Entra" : "Sale",
+    amount: target.amount,
+    description: `${target.direction === "collect" ? "Cobro" : "Pago"} de crédito: ${target.description} — ${target.party}`,
+    payment: "No especificado",
+    sourceCreditId: target.id,
+  };
+  const updatedCredits = credits.map((credit) =>
+    credit.id === id ? { ...credit, status: "settled", settledAt: now.toISOString() } : credit
   );
-  if (!saveCredits()) {
-    credits = originalCredits;
+  const updatedMovements = [...movements, movement];
+  const previousMovementStorage = localStorage.getItem(STORAGE_KEY);
+  const previousCreditStorage = localStorage.getItem(CREDIT_STORAGE_KEY);
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedMovements));
+    localStorage.setItem(CREDIT_STORAGE_KEY, JSON.stringify(updatedCredits));
+  } catch (error) {
+    try {
+      if (previousMovementStorage === null) localStorage.removeItem(STORAGE_KEY);
+      else localStorage.setItem(STORAGE_KEY, previousMovementStorage);
+      if (previousCreditStorage === null) localStorage.removeItem(CREDIT_STORAGE_KEY);
+      else localStorage.setItem(CREDIT_STORAGE_KEY, previousCreditStorage);
+    } catch (rollbackError) {
+      console.error("No se pudieron revertir los datos después de fallar el registro del cobro/pago.", rollbackError);
+    }
+    console.error("No se pudo liquidar el crédito y registrar el movimiento de caja.", error);
+    showMessage("No se completó el cobro/pago porque no se pudieron guardar ambos registros. Libera espacio e inténtalo de nuevo.", true);
     return;
   }
-  const credit = credits.find((item) => item.id === id);
+  movements = updatedMovements;
+  credits = updatedCredits;
+  render();
   renderCredits();
-  showMessage(`${credit.direction === "collect" ? "Cobro" : "Pago"} marcado como completado.`);
+  showMessage(`${target.direction === "collect" ? "Cobro" : "Pago"} registrado en caja y marcado como completado.`);
 }
 
 function checkDueReminders() {

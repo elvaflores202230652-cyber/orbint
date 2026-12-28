@@ -15,7 +15,7 @@ El chat de Dot consulta y resume movimientos usando reglas locales sencillas. **
 - `di a crédito 250 venta` prepara una cuenta por cobrar.
 - `me dieron a crédito 400 compra` prepara una cuenta por pagar.
 - Completa el cliente/proveedor, concepto y monto, y elige un intervalo en minutos, horas, días o semanas; para meses o una fecha concreta, usa el calendario.
-- Los créditos quedan separados del saldo de caja. Cuando cobres o pagues, márcalo como completado en Orbint.
+- Los créditos quedan separados del saldo de caja hasta liquidarlos. Al marcarlos como cobrados o pagados, Orbint crea también el movimiento correspondiente en caja.
 - Los recordatorios aparecen mientras Orbint está abierto. Puedes activar notificaciones del navegador; no se garantiza el aviso con la app cerrada.
 - Dot puede listar los créditos pendientes. Puedes exportarlos con **Descargar créditos CSV**. Esos datos permanecen localmente en el dispositivo.
 
