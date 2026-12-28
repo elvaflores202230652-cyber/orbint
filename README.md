@@ -27,3 +27,5 @@ Dot responde con reglas locales sencillas y no requiere una cuenta, conexión a 
 Los movimientos y créditos se guardan en el almacenamiento local del navegador y no se envían a servicios de IA ni se sincronizan entre dispositivos. El dictado de voz puede procesarse mediante el servicio del navegador. Si ya creaste un Worker y una clave de OpenAI, Orbint dejó de utilizarlos; para cerrarlos por completo, elimina el Worker desde Cloudflare y revoca la clave en la plataforma de OpenAI. La app puede descargar una copia del libro de Excel con movimientos en la hoja `MOVIMIENTOS CAJA`; el archivo descargado no se mantiene sincronizado.
 
 Este repositorio es público y contiene únicamente los archivos de la aplicación y su plantilla vacía de Excel. No contiene registros de caja.
+
+Consulta la [bitácora de creación y cambios de Orbint](./BITACORA.md).
