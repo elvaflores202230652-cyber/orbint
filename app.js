@@ -9,6 +9,9 @@ const list = document.querySelector("#movement-list");
 const emptyState = document.querySelector("#empty-state");
 const dateFilter = document.querySelector("#date-filter");
 const voiceButton = document.querySelector("#voice-button");
+const dotChatForm = document.querySelector("#dot-chat-form");
+const dotChatInput = document.querySelector("#dot-chat-input");
+const dotChatLog = document.querySelector("#dot-chat-log");
 
 let movements = loadMovements();
 let deferredInstallPrompt = null;
@@ -273,6 +276,114 @@ document.querySelectorAll(".example-command").forEach((button) => {
 });
 
 dateFilter.addEventListener("change", render);
+
+dotChatForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const question = dotChatInput.value.trim();
+  if (!question) return;
+  addChatMessage("Tú", question, true);
+  addChatMessage("Dot", answerLocalQuestion(question), false);
+  dotChatInput.value = "";
+  dotChatInput.focus();
+});
+
+function addChatMessage(author, text, isUser) {
+  const paragraph = document.createElement("p");
+  paragraph.className = `chat-message ${isUser ? "user-message" : "dot-message"}`;
+  const label = document.createElement("strong");
+  label.textContent = author;
+  paragraph.append(label, document.createTextNode(text));
+  dotChatLog.append(paragraph);
+  dotChatLog.scrollTop = dotChatLog.scrollHeight;
+}
+
+function normalizeSpanish(text) {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+function answerLocalQuestion(question) {
+  const normalized = normalizeSpanish(question);
+  if (/\b(hola|buenas|buenos dias|buenas tardes|buenas noches)\b/.test(normalized)) {
+    return "¡Hola! Puedo resumir tus entradas y salidas por fecha, calcular el balance o mostrar los movimientos recientes. Por ejemplo: “¿Cuánto gasté esta semana?”";
+  }
+  if (/\b(ayuda|que puedes hacer|como te uso)\b/.test(normalized)) {
+    return "Puedo consultar los movimientos guardados aquí: “¿Cuánto entró hoy?”, “¿Cuánto gasté esta semana?”, “¿Cuál es mi balance de este mes?” o “Muéstrame los últimos movimientos”. Todo se calcula en este dispositivo.";
+  }
+
+  const { start, end, label } = getQuestionPeriod(normalized);
+  let results = movements.filter((item) => item.date >= start && item.date <= end);
+  const wantsOut = /\b(gasto|gastos|gaste|gastaste|salida|salidas|salio|salieron|egreso|egresos|pago|pague|pagaste|compre|compras)\b/.test(normalized);
+  const wantsIn = /\b(entrada|entradas|entra|entro|entraron|ingreso|ingresos|ingrese|ingresaron|recibi|recibio|recibieron|venta|ventas|vendi|vendiste)\w*\b/.test(normalized);
+  const wantsBalance = /\b(balance|saldo|diferencia|neto|tengo|quedo|quedan|resta|disponible)\b/.test(normalized);
+  const wantsList = /\b(ultimo|ultimos|reciente|recientes|lista|listar|muestra|mostrar|detalle|movimientos|historial)\b/.test(normalized);
+
+  if (wantsOut && !wantsIn) results = results.filter((item) => item.type === "Sale");
+  else if (wantsIn && !wantsOut) results = results.filter((item) => item.type === "Entra");
+
+  const periodNote = ` (${label})`;
+  if (results.length === 0) {
+    const typeNote = wantsOut && !wantsIn ? " de salida" : wantsIn && !wantsOut ? " de entrada" : "";
+    return `No encontré movimientos${typeNote}${periodNote}.`;
+  }
+
+  const totalIn = results.filter((item) => item.type === "Entra").reduce((sum, item) => sum + item.amount, 0);
+  const totalOut = results.filter((item) => item.type === "Sale").reduce((sum, item) => sum + item.amount, 0);
+  const balance = totalIn - totalOut;
+  if (wantsList) {
+    const latest = [...results].sort((a, b) =>
+      b.date.localeCompare(a.date) || b.time.localeCompare(a.time) || b.id.localeCompare(a.id)
+    ).slice(0, 5);
+    const lines = latest.map((item) =>
+      `${item.date} ${item.time} — ${item.type}: ${formatMoney(item.amount)} (${item.description})`
+    );
+    return `Estos son tus ${latest.length} movimientos más recientes${periodNote}:\n${lines.join("\n")}`;
+  }
+  if (/\b(mayor|mas grande|mas alto|mas alta)\b/.test(normalized)) {
+    const largest = results.reduce((best, item) => item.amount > best.amount ? item : best);
+    return `El movimiento mayor${periodNote} fue ${largest.type.toLowerCase()} de ${formatMoney(largest.amount)}: ${largest.description} (${largest.date}).`;
+  }
+  if (wantsBalance) {
+    return `Resumen${periodNote}: entradas ${formatMoney(totalIn)}, salidas ${formatMoney(totalOut)} y balance neto ${formatMoney(balance)} en ${results.length} movimiento${results.length === 1 ? "" : "s"}.`;
+  }
+  if (wantsIn && !wantsOut) {
+    return `Registraste ${results.length} entrada${results.length === 1 ? "" : "s"}${periodNote}, por un total de ${formatMoney(totalIn)}.`;
+  }
+  if (wantsOut && !wantsIn) {
+    return `Registraste ${results.length} salida${results.length === 1 ? "" : "s"}${periodNote}, por un total de ${formatMoney(totalOut)}.`;
+  }
+  return `Resumen${periodNote}: ${results.length} movimiento${results.length === 1 ? "" : "s"}, entradas ${formatMoney(totalIn)}, salidas ${formatMoney(totalOut)} y balance neto ${formatMoney(balance)}.`;
+}
+
+function getQuestionPeriod(question) {
+  const today = localDateString();
+  if (/\b(ayer)\b/.test(question)) {
+    const date = new Date();
+    date.setDate(date.getDate() - 1);
+    const day = localDateString(date);
+    return { start: day, end: day, label: "ayer" };
+  }
+  if (/\b(semana|semanal|ultimos 7 dias|ultimas 7 dias)\b/.test(question)) {
+    const endDate = new Date();
+    const startDate = new Date(endDate);
+    startDate.setDate(startDate.getDate() - 6);
+    return { start: localDateString(startDate), end: localDateString(endDate), label: "los últimos 7 días" };
+  }
+  if (/\b(mes|mensual)\b/.test(question)) {
+    const now = new Date();
+    const start = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+    return { start, end: today, label: "este mes" };
+  }
+  const months = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  const monthIndex = months.findIndex((month) => new RegExp(`\\b${month}\\b`).test(question));
+  if (monthIndex >= 0) {
+    const year = new Date().getFullYear();
+    const start = `${year}-${String(monthIndex + 1).padStart(2, "0")}-01`;
+    const finalDay = new Date(year, monthIndex + 1, 0).getDate();
+    const end = `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(finalDay).padStart(2, "0")}`;
+    return { start, end, label: months[monthIndex] };
+  }
+  return { start: today, end: today, label: "hoy" };
+}
 
 document.querySelector("#export-button").addEventListener("click", () => {
   if (movements.length === 0) {

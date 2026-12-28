@@ -76,6 +76,27 @@
           </form>
         </section>
 
+        <section class="dot-chat-card" aria-labelledby="dot-chat-title">
+          <div class="dot-chat-heading">
+            <div class="dot-avatar" aria-hidden="true">D</div>
+            <div class="dot-chat-title">
+              <p class="eyebrow">ASISTENTE PRIVADO</p>
+              <h2 id="dot-chat-title">Habla con Dot</h2>
+              <p>Consulta tus movimientos; los cálculos se hacen en este dispositivo.</p>
+            </div>
+            <span class="local-ai-badge"><span aria-hidden="true"></span> Sin enviar datos</span>
+          </div>
+          <div id="dot-chat-log" class="dot-chat-log" role="log" aria-live="polite" aria-relevant="additions">
+            <p class="chat-message dot-message"><strong>Dot</strong> Hola. Puedo resumir tus entradas y salidas. Prueba: “¿Cuánto entró hoy?” o “¿Cuáles fueron mis últimos movimientos?”.</p>
+          </div>
+          <form id="dot-chat-form" class="dot-chat-form">
+            <label class="sr-only" for="dot-chat-input">Escribe una pregunta para Dot</label>
+            <input id="dot-chat-input" type="text" maxlength="300" autocomplete="off" placeholder="Pregunta por ejemplo: ¿Cuánto salió esta semana?" required>
+            <button class="button button-primary" type="submit">Preguntar</button>
+          </form>
+          <p class="chat-privacy-note">Dot responde con reglas locales, no es una IA generativa ni asesor contable. Tus preguntas y movimientos no salen de este dispositivo.</p>
+        </section>
+
         <section class="records-section" aria-labelledby="records-title">
           <div class="records-heading">
             <div>
