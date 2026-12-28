@@ -769,6 +769,13 @@ document.querySelectorAll(".example-command").forEach((button) => {
 
 dateFilter.addEventListener("change", render);
 
+document.querySelectorAll(".dot-prompt").forEach((button) => {
+  button.addEventListener("click", () => {
+    dotChatInput.value = button.dataset.question;
+    dotChatForm.requestSubmit();
+  });
+});
+
 dotChatForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const question = dotChatInput.value.trim();
@@ -796,9 +803,9 @@ function normalizeSpanish(text) {
 
 function answerLocalQuestion(question) {
   const normalized = normalizeSpanish(question);
-  const asksWhoOwesMe = /\b(quien(?:es)?\s+me\s+debe(?:n)?|me\s+debe(?:n)?)\b/.test(normalized);
-  const asksWhoIDebt = /\b(?:a\s+quien(?:es)?(?:\s+le)?\s+debo(?:\s+dinero)?|debo\s+(?:dinero|pagar))\b/.test(normalized);
-  if (/\b(credito|creditos|cobrar|cobro|cobros|por pagar|por cobrar|pendiente|pendientes)\b/.test(normalized) ||
+  const asksWhoOwesMe = /\b(quien(?:es)?\s+me\s+debe(?:n)?|me\s+debe(?:n)?|quien\s+tiene\s+que\s+pagarme)\b/.test(normalized);
+  const asksWhoIDebt = /\b(?:a\s+quien(?:es)?(?:\s+le)?\s+debo(?:\s+dinero)?|debo\s+(?:dinero|pagar)|cuanto\s+debo|cuanto\s+le\s+debo|cuanto\s+tengo\s+por\s+pagar)\b/.test(normalized);
+  if (/\b(credito|creditos|deuda|deudas|deudor|deudores|cobrar|cobro|cobros|por pagar|por cobrar|pendiente|pendientes)\b/.test(normalized) ||
       /\bdebo\s+(cobrar|pagar)\b/.test(normalized) ||
       /\ba quien\s+(le\s+)?(cobro|pago)\b/.test(normalized) ||
       asksWhoOwesMe || asksWhoIDebt) {
@@ -828,17 +835,23 @@ function answerLocalQuestion(question) {
     }
     return `Pendientes: ${toCollect.length} por cobrar (${formatMoney(totalCollect)}) y ${toPay.length} por pagar (${formatMoney(totalPay)}).\n${details.join("\n")}`;
   }
+  if (/\b(gracias|muchas gracias|te agradezco)\b/.test(normalized)) {
+    return "¡Con gusto! Aquí estoy para ayudarte a revisar tu caja cuando lo necesites.";
+  }
   if (/\b(hola|buenas|buenos dias|buenas tardes|buenas noches)\b/.test(normalized)) {
-    return "¡Hola! Puedo resumir tus entradas y salidas por fecha, calcular el balance o mostrar los movimientos recientes. Por ejemplo: “¿Cuánto gasté esta semana?”";
+    return "¡Hola! Puedo revisar tus deudas, calcular el balance y resumir entradas o salidas por fecha. Puedes tocar una pregunta rápida o escribir, por ejemplo, “¿Cuánto gasté esta semana?”.";
   }
   if (/\b(ayuda|que puedes hacer|como te uso)\b/.test(normalized)) {
-    return "Puedo consultar movimientos y créditos pendientes aquí. Prueba “¿Cuánto entró hoy?”, “¿Cuál es mi balance de este mes?”, “¿A quién le debo dinero?” o “¿Quién me debe?”. Para crear un crédito escribe “di a crédito 250 venta” o “me dieron a crédito 400 compra” y completa el recordatorio. Todo se calcula en este dispositivo.";
+    return "Puedo decirte a quién debes, quién te debe, tu balance total o por fecha, tus entradas y salidas, y mostrar movimientos recientes. Todo se consulta localmente. Para crear una cuenta, escribe “di a crédito 250 venta” o “me dieron a crédito 400 compra” arriba y programa su recordatorio.";
   }
 
-  const wantsOut = /\b(gasto|gastos|gaste|gastaste|salida|salidas|salio|salieron|egreso|egresos|pago|pague|pagaste|compre|compras)\b/.test(normalized);
-  const wantsIn = /\b(entrada|entradas|entra|entro|entraron|ingreso|ingresos|ingrese|ingresaron|recibi|recibio|recibieron|venta|ventas|vendi|vendiste)\w*\b/.test(normalized);
-  const wantsBalance = /\b(balance|saldo|diferencia|neto|tengo|quedo|quedan|resta|disponible)\b/.test(normalized);
+  const wantsOut = /\b(gasto|gastos|gaste|gastaste|salida|salidas|salio|salieron|egreso|egresos|pago|pague|pagaste|compre|compras|cuanto\s+(?:dinero\s+)?(?:pague|gaste)|cuanto\s+salio)\b/.test(normalized);
+  const wantsIn = /\b(entrada|entradas|entra|entro|entraron|ingreso|ingresos|ingrese|ingresaron|recibi|recibio|recibieron|venta|ventas|vendi|vendiste|cuanto\s+(?:dinero\s+)?(?:entre|ingrese|recibi)|cuanto\s+entro)\w*\b/.test(normalized);
+  const wantsBalance = /\b(balance|saldo|diferencia|neto|tengo|quedo|quedan|resta|disponible|cuanto\s+(?:dinero\s+)?me\s+queda|cuanto\s+dinero\s+tengo|como\s+va\s+la\s+caja)\b/.test(normalized);
   const wantsList = /\b(ultimo|ultimos|reciente|recientes|lista|listar|muestra|mostrar|detalle|movimientos|historial)\b/.test(normalized);
+  if (!wantsOut && !wantsIn && !wantsBalance && !wantsList) {
+    return "Todavía no reconozco esa pregunta. Puedo revisar “¿A quién le debo?”, “¿Quién me debe?”, “¿Cuál es mi balance total?”, “¿Cuánto entró hoy?” o “¿Cuánto salió esta semana?”.";
+  }
   const hasExplicitPeriod = /\b(hoy|ayer|semana|semanal|ultimos 7 dias|ultimas 7 dias|mes|mensual|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b/.test(normalized);
   const { start, end, label } = getQuestionPeriod(normalized);
   const allTimeBalance = wantsBalance && !hasExplicitPeriod;
@@ -853,6 +866,10 @@ function answerLocalQuestion(question) {
   if (results.length === 0) {
     if (wantsBalance) {
       return `Tu balance${allTimeBalance ? " total" : periodNote} es ${formatMoney(0)}. Aún no hay movimientos registrados${allTimeBalance ? "" : periodNote}.`;
+    }
+    if (wantsIn || wantsOut) {
+      const typeNote = wantsOut && !wantsIn ? " de salida" : wantsIn && !wantsOut ? " de entrada" : "";
+      return `No hay movimientos${typeNote}${periodNote}. Si esperabas ver un dato, revisa la fecha del movimiento.`;
     }
     const typeNote = wantsOut && !wantsIn ? " de salida" : wantsIn && !wantsOut ? " de entrada" : "";
     return `No encontré movimientos${typeNote}${periodNote}.`;

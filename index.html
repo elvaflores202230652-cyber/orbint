@@ -150,12 +150,19 @@
           <div id="dot-chat-log" class="dot-chat-log" role="log" aria-live="polite" aria-relevant="additions">
             <p class="chat-message dot-message"><strong>Dot</strong> Hola. Puedo ayudarte a revisar tu caja y tus créditos. Prueba: “¿Cuánto entró hoy?”, “¿A quién le debo dinero?” o “¿Quién me debe?”.</p>
           </div>
+          <div class="dot-prompt-list" aria-label="Preguntas rápidas para Dot">
+            <button class="dot-prompt" type="button" data-question="¿A quién le debo?">¿A quién debo?</button>
+            <button class="dot-prompt" type="button" data-question="¿Quién me debe?">¿Quién me debe?</button>
+            <button class="dot-prompt" type="button" data-question="¿Cuál es mi balance total?">Balance total</button>
+            <button class="dot-prompt" type="button" data-question="¿Cuánto entró hoy?">Entró hoy</button>
+            <button class="dot-prompt" type="button" data-question="¿Cuánto salió esta semana?">Salió esta semana</button>
+          </div>
           <form id="dot-chat-form" class="dot-chat-form">
             <label class="sr-only" for="dot-chat-input">Escribe una pregunta para Dot</label>
             <input id="dot-chat-input" type="text" maxlength="300" autocomplete="off" placeholder="Pregunta por ejemplo: ¿Cuánto salió esta semana?" required>
             <button class="button button-primary" type="submit">Preguntar</button>
           </form>
-          <p class="chat-privacy-note">Dot responde con reglas locales. Tus preguntas, movimientos y créditos permanecen en este dispositivo; no se envían a OpenAI ni a Cloudflare. Dot no modifica registros.</p>
+          <p class="chat-privacy-note">Dot responde con reglas locales. Tus preguntas, movimientos y créditos permanecen en este dispositivo; no se envían a servicios de IA ni generan cargos. Dot no modifica registros.</p>
         </section>
 
         <section class="records-section" aria-labelledby="records-title">
