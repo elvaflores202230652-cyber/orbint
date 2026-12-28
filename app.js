@@ -1,6 +1,5 @@
 const STORAGE_KEY = "orbint.movements.v1";
 const CREDIT_STORAGE_KEY = "orbint.credits.v1";
-const DOT_CONFIG_KEY = "orbint.dot-ai-config.v1";
 const CURRENCY_CODE = "GTQ";
 
 const form = document.querySelector("#movement-form");
@@ -14,14 +13,6 @@ const voiceButton = document.querySelector("#voice-button");
 const dotChatForm = document.querySelector("#dot-chat-form");
 const dotChatInput = document.querySelector("#dot-chat-input");
 const dotChatLog = document.querySelector("#dot-chat-log");
-const dotChatSubmit = document.querySelector("#dot-chat-submit");
-const dotSettings = document.querySelector("#dot-settings");
-const dotSettingsForm = document.querySelector("#dot-settings-form");
-const dotWorkerUrlInput = document.querySelector("#dot-worker-url");
-const dotAccessTokenInput = document.querySelector("#dot-access-token");
-const dotConnectionStatus = document.querySelector("#dot-connection-status");
-const dotDisconnectButton = document.querySelector("#dot-disconnect-button");
-const dotConnectionBadge = document.querySelector(".local-ai-badge");
 const creditEntryCard = document.querySelector("#credit-entry-card");
 const creditForm = document.querySelector("#credit-form");
 const creditPartyInput = document.querySelector("#credit-party");
@@ -51,9 +42,14 @@ let credits = loadCredits();
 let deferredInstallPrompt = null;
 let recognition = null;
 let pendingCreditDraft = null;
-let dotAIConfig = loadDotAIConfig();
 let pendingClearSnapshot = null;
 let clearBackupReady = false;
+
+try {
+  localStorage.removeItem("orbint.dot-ai-config.v1");
+} catch (error) {
+  console.error("No se pudo borrar la configuración local anterior de IA de Dot.", error);
+}
 
 function localDateString(date = new Date()) {
   const year = date.getFullYear();
@@ -97,23 +93,6 @@ function loadCredits() {
   } catch (error) {
     console.error("No se pudieron leer los créditos guardados.", error);
     return [];
-  }
-}
-
-function loadDotAIConfig() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(DOT_CONFIG_KEY) || "null");
-    if (!stored || typeof stored.endpoint !== "string" || typeof stored.accessToken !== "string") return null;
-    const endpoint = new URL(stored.endpoint);
-    if (endpoint.protocol !== "https:" || !endpoint.pathname.endsWith("/api/dot") || stored.accessToken.length < 32) return null;
-    return { endpoint: endpoint.toString(), accessToken: stored.accessToken };
-  } catch (error) {
-    if (error instanceof SyntaxError) {
-      console.error("La configuración local de la IA de Dot no es válida.", error);
-    } else if (error.name !== "SecurityError") {
-      console.error("No se pudo leer la configuración local de la IA de Dot.", error);
-    }
-    return null;
   }
 }
 
@@ -790,36 +769,14 @@ document.querySelectorAll(".example-command").forEach((button) => {
 
 dateFilter.addEventListener("change", render);
 
-dotChatForm.addEventListener("submit", async (event) => {
+dotChatForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const question = dotChatInput.value.trim();
   if (!question) return;
-  const conversation = getDotConversationHistory();
   addChatMessage("Tú", question, true);
+  addChatMessage("Dot", answerLocalQuestion(question), false);
   dotChatInput.value = "";
-  dotChatInput.disabled = true;
-  dotChatSubmit.disabled = true;
-  const response = addChatMessage("Dot", dotAIConfig ? "Estoy revisando tu pregunta y los datos de Orbint…" : answerLocalQuestion(question), false);
-  if (!dotAIConfig) {
-    dotChatInput.disabled = false;
-    dotChatSubmit.disabled = false;
-    dotChatInput.focus();
-    return;
-  }
-  try {
-    response.lastChild.textContent = await askDotAI(question, conversation);
-    setDotConnectionStatus("IA conectada y lista.", true);
-  } catch (error) {
-    console.error("Dot no pudo completar la consulta con IA.", error);
-    const errorMessage = error.message || "No se pudo conectar con la IA de Dot. Revisa la configuración del Worker.";
-    response.lastChild.textContent = errorMessage;
-    setDotConnectionStatus(errorMessage, false);
-  } finally {
-    dotChatInput.disabled = false;
-    dotChatSubmit.disabled = false;
-    dotChatInput.focus();
-    dotChatLog.scrollTop = dotChatLog.scrollHeight;
-  }
+  dotChatInput.focus();
 });
 
 function addChatMessage(author, text, isUser) {
@@ -832,177 +789,6 @@ function addChatMessage(author, text, isUser) {
   dotChatLog.scrollTop = dotChatLog.scrollHeight;
   return paragraph;
 }
-
-function getDotConversationHistory() {
-  return Array.from(dotChatLog.querySelectorAll(".chat-message")).slice(-12).flatMap((message) => {
-    const author = message.querySelector("strong")?.textContent;
-    if (author !== "Tú" && author !== "Dot") return [];
-    const content = message.cloneNode(true);
-    content.querySelector("strong")?.remove();
-    const text = content.textContent.trim().slice(0, 1000);
-    return text ? [{ role: author === "Tú" ? "user" : "assistant", content: text }] : [];
-  });
-}
-
-function createDotBusinessContext() {
-  const totalFor = (items, type) => items
-    .filter((item) => item.type === type)
-    .reduce((sum, item) => sum + item.amount, 0);
-  const today = localDateString();
-  const month = today.slice(0, 7);
-  const sortedMovements = [...movements].sort((a, b) =>
-    b.date.localeCompare(a.date) || String(b.time || "").localeCompare(String(a.time || ""))
-  );
-  const monthlyTotals = new Map();
-  for (const movement of movements) {
-    const key = movement.date.slice(0, 7);
-    if (!/^\d{4}-\d{2}$/.test(key)) continue;
-    const totals = monthlyTotals.get(key) || { month: key, count: 0, entries: 0, exits: 0 };
-    totals.count += 1;
-    if (movement.type === "Entra") totals.entries += movement.amount;
-    else totals.exits += movement.amount;
-    monthlyTotals.set(key, totals);
-  }
-  const recentMonths = [...monthlyTotals.values()].sort((a, b) => a.month.localeCompare(b.month)).slice(-24);
-  const pending = credits.filter((credit) => credit.status === "pending")
-    .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
-  return {
-    currency: CURRENCY_CODE,
-    asOf: today,
-    totals: {
-      allTime: { count: movements.length, entries: totalFor(movements, "Entra"), exits: totalFor(movements, "Sale") },
-      today: (() => {
-        const items = movements.filter((item) => item.date === today);
-        return { count: items.length, entries: totalFor(items, "Entra"), exits: totalFor(items, "Sale") };
-      })(),
-      thisMonth: (() => {
-        const items = movements.filter((item) => item.date.startsWith(month));
-        return { count: items.length, entries: totalFor(items, "Entra"), exits: totalFor(items, "Sale") };
-      })(),
-    },
-    monthlyTotals: recentMonths.map((item) => ({
-      ...item,
-      net: item.entries - item.exits,
-    })),
-    olderMonthsOmitted: Math.max(0, monthlyTotals.size - recentMonths.length),
-    recentMovements: sortedMovements.slice(0, 50).map((item) => ({
-      date: String(item.date).slice(0, 10),
-      time: String(item.time || "").slice(0, 8),
-      type: item.type,
-      amount: item.amount,
-      description: String(item.description || "").slice(0, 160),
-      payment: String(item.payment || "").slice(0, 40),
-    })),
-    pendingCredits: pending.slice(0, 200).map((credit) => ({
-      direction: credit.direction,
-      party: String(credit.party || "").slice(0, 100),
-      description: String(credit.description || "").slice(0, 160),
-      amount: credit.amount,
-      dueAt: credit.dueAt,
-    })),
-    pendingCreditsOmitted: Math.max(0, pending.length - 200),
-    settledCreditCount: credits.filter((credit) => credit.status === "settled").length,
-  };
-}
-
-async function askDotAI(question, conversation) {
-  let response;
-  try {
-    const requestOptions = {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${dotAIConfig.accessToken}`,
-      },
-      body: JSON.stringify({ question, conversation, businessData: createDotBusinessContext() }),
-    };
-    if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-      requestOptions.signal = AbortSignal.timeout(35_000);
-    }
-    response = await fetch(dotAIConfig.endpoint, requestOptions);
-  } catch (error) {
-    throw new Error("No se pudo contactar al Worker. Revisa la URL, la conexión a internet y los orígenes permitidos en Cloudflare.");
-  }
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(result.error || "El Worker rechazó la consulta. Revisa el código privado y la configuración de OpenAI.");
-  }
-  if (typeof result.answer !== "string" || !result.answer.trim()) {
-    throw new Error("La IA respondió sin texto. Inténtalo otra vez.");
-  }
-  return result.answer.trim();
-}
-
-function setDotConnectionStatus(text, connected) {
-  dotConnectionStatus.textContent = text;
-  dotConnectionBadge.lastChild.textContent = connected ? " IA configurada" : " IA no conectada";
-  dotConnectionBadge.style.borderColor = connected ? "#cfe9dd" : "#dce2eb";
-  dotConnectionBadge.style.background = connected ? "#f1faf5" : "#f6f8fc";
-  dotConnectionBadge.style.color = connected ? "#26744f" : "#68758a";
-  dotConnectionBadge.querySelector("span").style.background = connected ? "#20a26e" : "#aab2c0";
-}
-
-function initializeDotConfiguration() {
-  if (!dotAIConfig) {
-    dotSettings.open = true;
-    setDotConnectionStatus("IA no conectada; Dot responderá con reglas locales.", false);
-    return;
-  }
-  dotWorkerUrlInput.value = dotAIConfig.endpoint.replace(/\/api\/dot$/, "");
-  dotAccessTokenInput.value = dotAIConfig.accessToken;
-  dotSettings.open = false;
-  setDotConnectionStatus("Configuración guardada en este dispositivo. Se validará al enviar tu próxima pregunta.", true);
-}
-
-dotSettingsForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-  const rawUrl = dotWorkerUrlInput.value.trim();
-  const accessToken = dotAccessTokenInput.value.trim();
-  let workerUrl;
-  try {
-    workerUrl = new URL(rawUrl);
-  } catch {
-    setDotConnectionStatus("Escribe una URL válida del Worker de Cloudflare.", false);
-    return;
-  }
-  if (workerUrl.protocol !== "https:" || workerUrl.username || workerUrl.password ||
-      workerUrl.search || workerUrl.hash || !["", "/", "/api/dot"].includes(workerUrl.pathname.replace(/\/+$/, ""))) {
-    setDotConnectionStatus("La URL debe ser HTTPS y apuntar al Worker, sin rutas adicionales.", false);
-    return;
-  }
-  if (accessToken.length < 32) {
-    setDotConnectionStatus("El código privado debe tener al menos 32 caracteres.", false);
-    return;
-  }
-  const config = { endpoint: `${workerUrl.origin}/api/dot`, accessToken };
-  try {
-    localStorage.setItem(DOT_CONFIG_KEY, JSON.stringify(config));
-  } catch (error) {
-    console.error("No se pudo guardar la configuración privada de Dot.", error);
-    setDotConnectionStatus("No se pudo guardar en este dispositivo. Revisa el espacio disponible del navegador.", false);
-    return;
-  }
-  dotAIConfig = config;
-  dotSettings.open = false;
-  setDotConnectionStatus("Configuración guardada en este dispositivo. Se validará al enviar tu próxima pregunta.", true);
-});
-
-dotDisconnectButton.addEventListener("click", () => {
-  try {
-    localStorage.removeItem(DOT_CONFIG_KEY);
-  } catch (error) {
-    console.error("No se pudo borrar la configuración privada de Dot.", error);
-    setDotConnectionStatus("No se pudo borrar la configuración. Revisa los permisos del navegador.", true);
-    return;
-  }
-  dotAIConfig = null;
-  dotWorkerUrlInput.value = "";
-  dotAccessTokenInput.value = "";
-  dotSettings.open = true;
-  setDotConnectionStatus("IA desconectada; Dot responderá con reglas locales.", false);
-});
-
-initializeDotConfiguration();
 
 function normalizeSpanish(text) {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -1049,18 +835,25 @@ function answerLocalQuestion(question) {
     return "Puedo consultar movimientos y créditos pendientes aquí. Prueba “¿Cuánto entró hoy?”, “¿Cuál es mi balance de este mes?”, “¿A quién le debo dinero?” o “¿Quién me debe?”. Para crear un crédito escribe “di a crédito 250 venta” o “me dieron a crédito 400 compra” y completa el recordatorio. Todo se calcula en este dispositivo.";
   }
 
-  const { start, end, label } = getQuestionPeriod(normalized);
-  let results = movements.filter((item) => item.date >= start && item.date <= end);
   const wantsOut = /\b(gasto|gastos|gaste|gastaste|salida|salidas|salio|salieron|egreso|egresos|pago|pague|pagaste|compre|compras)\b/.test(normalized);
   const wantsIn = /\b(entrada|entradas|entra|entro|entraron|ingreso|ingresos|ingrese|ingresaron|recibi|recibio|recibieron|venta|ventas|vendi|vendiste)\w*\b/.test(normalized);
   const wantsBalance = /\b(balance|saldo|diferencia|neto|tengo|quedo|quedan|resta|disponible)\b/.test(normalized);
   const wantsList = /\b(ultimo|ultimos|reciente|recientes|lista|listar|muestra|mostrar|detalle|movimientos|historial)\b/.test(normalized);
+  const hasExplicitPeriod = /\b(hoy|ayer|semana|semanal|ultimos 7 dias|ultimas 7 dias|mes|mensual|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b/.test(normalized);
+  const { start, end, label } = getQuestionPeriod(normalized);
+  const allTimeBalance = wantsBalance && !hasExplicitPeriod;
+  let results = allTimeBalance
+    ? [...movements]
+    : movements.filter((item) => item.date >= start && item.date <= end);
 
   if (wantsOut && !wantsIn) results = results.filter((item) => item.type === "Sale");
   else if (wantsIn && !wantsOut) results = results.filter((item) => item.type === "Entra");
 
-  const periodNote = ` (${label})`;
+  const periodNote = allTimeBalance ? " (total registrado)" : ` (${label})`;
   if (results.length === 0) {
+    if (wantsBalance) {
+      return `Tu balance${allTimeBalance ? " total" : periodNote} es ${formatMoney(0)}. Aún no hay movimientos registrados${allTimeBalance ? "" : periodNote}.`;
+    }
     const typeNote = wantsOut && !wantsIn ? " de salida" : wantsIn && !wantsOut ? " de entrada" : "";
     return `No encontré movimientos${typeNote}${periodNote}.`;
   }
@@ -1082,6 +875,9 @@ function answerLocalQuestion(question) {
     return `El movimiento mayor${periodNote} fue ${largest.type.toLowerCase()} de ${formatMoney(largest.amount)}: ${largest.description} (${largest.date}).`;
   }
   if (wantsBalance) {
+    if (allTimeBalance) {
+      return `Tu balance total registrado es ${formatMoney(balance)} (entradas ${formatMoney(totalIn)} menos salidas ${formatMoney(totalOut)}).`;
+    }
     return `Resumen${periodNote}: entradas ${formatMoney(totalIn)}, salidas ${formatMoney(totalOut)} y balance neto ${formatMoney(balance)} en ${results.length} movimiento${results.length === 1 ? "" : "s"}.`;
   }
   if (wantsIn && !wantsOut) {
