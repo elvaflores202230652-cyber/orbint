@@ -1,4 +1,4 @@
-const CACHE_NAME = "orbint-shell-v11";
+const CACHE_NAME = "orbint-shell-v14";
 const APP_FILES = [
   "./",
   "./index.html",

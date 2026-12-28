@@ -1,4 +1,5 @@
 const STORAGE_KEY = "orbint.movements.v1";
+const CREDIT_STORAGE_KEY = "orbint.credits.v1";
 const CURRENCY_CODE = "GTQ";
 
 const form = document.querySelector("#movement-form");
@@ -12,10 +13,30 @@ const voiceButton = document.querySelector("#voice-button");
 const dotChatForm = document.querySelector("#dot-chat-form");
 const dotChatInput = document.querySelector("#dot-chat-input");
 const dotChatLog = document.querySelector("#dot-chat-log");
+const creditEntryCard = document.querySelector("#credit-entry-card");
+const creditForm = document.querySelector("#credit-form");
+const creditPartyInput = document.querySelector("#credit-party");
+const creditDescriptionInput = document.querySelector("#credit-description");
+const creditAmountInput = document.querySelector("#credit-amount");
+const creditIntervalSelect = document.querySelector("#credit-interval");
+const creditQuantityInput = document.querySelector("#credit-quantity");
+const creditQuantityField = document.querySelector("#credit-quantity-field");
+const creditDateInput = document.querySelector("#credit-date");
+const creditTimeInput = document.querySelector("#credit-time");
+const creditDateField = document.querySelector("#credit-date-field");
+const creditTimeField = document.querySelector("#credit-time-field");
+const creditDuePreview = document.querySelector("#credit-due-preview");
+const creditDirectionBadge = document.querySelector("#credit-direction-badge");
+const creditsList = document.querySelector("#credits-list");
+const creditsEmptyState = document.querySelector("#credits-empty-state");
+const reminderAlerts = document.querySelector("#reminder-alerts");
+const notificationsButton = document.querySelector("#enable-notifications-button");
 
 let movements = loadMovements();
+let credits = loadCredits();
 let deferredInstallPrompt = null;
 let recognition = null;
+let pendingCreditDraft = null;
 
 function localDateString(date = new Date()) {
   const year = date.getFullYear();
@@ -40,6 +61,23 @@ function loadMovements() {
   }
 }
 
+function loadCredits() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(CREDIT_STORAGE_KEY) || "[]");
+    if (!Array.isArray(stored)) throw new Error("Formato de créditos inválido");
+    return stored.filter((item) =>
+      item && typeof item.id === "string" &&
+      ["collect", "pay"].includes(item.direction) &&
+      ["pending", "settled"].includes(item.status) &&
+      Number.isFinite(item.amount) && item.amount > 0 &&
+      typeof item.dueAt === "string" && Number.isFinite(Date.parse(item.dueAt))
+    );
+  } catch (error) {
+    console.error("No se pudieron leer los créditos guardados.", error);
+    return [];
+  }
+}
+
 function saveMovements() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(movements));
@@ -51,9 +89,41 @@ function saveMovements() {
   }
 }
 
+function saveCredits() {
+  try {
+    localStorage.setItem(CREDIT_STORAGE_KEY, JSON.stringify(credits));
+    return true;
+  } catch (error) {
+    console.error("No se pudieron guardar los créditos.", error);
+    showMessage("No se pudo guardar el crédito. Libera espacio del navegador e inténtalo de nuevo.", true);
+    return false;
+  }
+}
+
 function parseCommand(raw) {
   const source = raw.trim();
   const normalized = source.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const collectCredit = /\bdi\s+a\s+credito\b/.test(normalized);
+  const payCredit = /\bme\s+dieron\s+a\s+credito\b/.test(normalized);
+  if (collectCredit || payCredit) {
+    const amountMatch = normalized.match(/(?:^|\s)([-+]?\d[\d.,]*)(?=\s|$)/);
+    if (!amountMatch) return { error: "Incluye el monto del crédito. Ejemplo: di a crédito 250 venta." };
+    const amount = parseAmount(amountMatch[1]);
+    if (!Number.isFinite(amount) || amount <= 0) return { error: "El monto del crédito debe ser mayor que cero." };
+    const phrase = collectCredit ? /\bdi\s+a\s+credito\b/ : /\bme\s+dieron\s+a\s+credito\b/;
+    const description = normalized
+      .replace(phrase, " ")
+      .replace(amountMatch[1], " ")
+      .replace(/[,.!?;:¿¡]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    return {
+      kind: "credit",
+      direction: collectCredit ? "collect" : "pay",
+      amount,
+      description: description ? description[0].toUpperCase() + description.slice(1) : "",
+    };
+  }
   const typeMatch = normalized.match(/\b(entrada|entradas|entra|ingreso|ingresos|ingresa|sale|salida|salidas)\b/);
   if (!typeMatch) return { error: "Indica “entra” o “sale” para clasificar el movimiento." };
 
@@ -202,6 +272,26 @@ form.addEventListener("submit", (event) => {
     showMessage(parsed.error, true);
     return;
   }
+  if (parsed.kind === "credit") {
+    pendingCreditDraft = parsed;
+    creditDirectionBadge.textContent = parsed.direction === "collect" ? "Por cobrar" : "Por pagar";
+    creditDirectionBadge.className = `type-pill ${parsed.direction === "collect" ? "in" : "out"}`;
+    document.querySelector("#credit-entry-title").textContent =
+      parsed.direction === "collect" ? "Programar recordatorio para cobrar" : "Programar recordatorio para pagar";
+    creditPartyInput.value = "";
+    creditDescriptionInput.value = parsed.description;
+    creditAmountInput.value = parsed.amount.toFixed(2);
+    creditIntervalSelect.value = "days";
+    creditQuantityInput.value = "1";
+    creditDateInput.value = "";
+    creditEntryCard.hidden = false;
+    updateCreditScheduleFields();
+    updateCreditDuePreview();
+    creditEntryCard.scrollIntoView({ behavior: "smooth", block: "center" });
+    creditPartyInput.focus();
+    showMessage("Completa a quién corresponde y cuándo quieres el recordatorio. El crédito no cambia tu caja.");
+    return;
+  }
   if (!dateInput.value) {
     showMessage("Selecciona la fecha del movimiento.", true);
     return;
@@ -211,6 +301,265 @@ form.addEventListener("submit", (event) => {
   commandInput.value = "";
   commandInput.focus();
 });
+
+function updateCreditScheduleFields() {
+  const calendarMode = creditIntervalSelect.value === "calendar";
+  creditQuantityField.hidden = calendarMode;
+  creditDateField.hidden = !calendarMode;
+  creditTimeField.hidden = !calendarMode;
+  creditQuantityInput.required = !calendarMode;
+  creditDateInput.required = calendarMode;
+  const quantityLabels = { minutes: "Minutos", hours: "Horas", days: "Días", weeks: "Semanas" };
+  if (!calendarMode) creditQuantityField.firstChild.textContent = quantityLabels[creditIntervalSelect.value];
+  updateCreditDuePreview();
+}
+
+function getCreditDueDate() {
+  if (creditIntervalSelect.value === "calendar") {
+    if (!creditDateInput.value || !creditTimeInput.value) return null;
+    const date = new Date(`${creditDateInput.value}T${creditTimeInput.value}:00`);
+    return Number.isFinite(date.getTime()) ? date : null;
+  }
+  const quantity = Number(creditQuantityInput.value);
+  if (!Number.isInteger(quantity) || quantity < 1) return null;
+  const multipliers = { minutes: 60_000, hours: 3_600_000, days: 86_400_000, weeks: 604_800_000 };
+  const multiplier = multipliers[creditIntervalSelect.value];
+  if (!multiplier || quantity * multiplier > 10 * 365.25 * 86_400_000) return null;
+  return new Date(Date.now() + quantity * multiplier);
+}
+
+function formatReminderDate(date) {
+  return new Intl.DateTimeFormat("es-GT", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
+function updateCreditDuePreview() {
+  if (!creditDuePreview) return;
+  const dueAt = getCreditDueDate();
+  if (!dueAt) {
+    creditDuePreview.textContent = creditIntervalSelect.value === "calendar"
+      ? "Elige la fecha y hora para el recordatorio."
+      : "Indica un intervalo válido para el recordatorio.";
+    return;
+  }
+  creditDuePreview.textContent = `Dot te recordará el ${formatReminderDate(dueAt)} mientras Orbint esté abierto.`;
+}
+
+creditIntervalSelect.addEventListener("change", updateCreditScheduleFields);
+creditQuantityInput.addEventListener("input", updateCreditDuePreview);
+creditDateInput.addEventListener("change", updateCreditDuePreview);
+creditTimeInput.addEventListener("change", updateCreditDuePreview);
+document.querySelector("#cancel-credit-button").addEventListener("click", () => {
+  pendingCreditDraft = null;
+  creditForm.reset();
+  creditEntryCard.hidden = true;
+  showMessage("No se guardó el crédito.");
+});
+
+creditForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!pendingCreditDraft) {
+    showMessage("Primero escribe “di a crédito” o “me dieron a crédito”.", true);
+    creditEntryCard.hidden = true;
+    return;
+  }
+  const amount = Number(creditAmountInput.value);
+  const party = creditPartyInput.value.trim();
+  const description = creditDescriptionInput.value.trim();
+  const dueAt = getCreditDueDate();
+  if (!Number.isFinite(amount) || amount <= 0 || !party || !description || !dueAt) {
+    showMessage("Completa el cliente/proveedor, concepto, monto y fecha del recordatorio.", true);
+    return;
+  }
+  if (dueAt.getTime() <= Date.now()) {
+    showMessage("El recordatorio debe programarse para una fecha y hora futuras.", true);
+    return;
+  }
+  const credit = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    direction: pendingCreditDraft.direction,
+    party,
+    description,
+    amount: Math.round((amount + Number.EPSILON) * 100) / 100,
+    createdAt: new Date().toISOString(),
+    dueAt: dueAt.toISOString(),
+    status: "pending",
+    notifiedAt: null,
+    settledAt: null,
+  };
+  credits.push(credit);
+  if (!saveCredits()) {
+    credits = credits.filter((item) => item.id !== credit.id);
+    return;
+  }
+  pendingCreditDraft = null;
+  creditForm.reset();
+  creditEntryCard.hidden = true;
+  renderCredits();
+  showMessage(`${credit.direction === "collect" ? "Cuenta por cobrar" : "Cuenta por pagar"} guardada para ${party}. No cambió el saldo de caja.`);
+});
+
+function renderCredits() {
+  creditsList.replaceChildren();
+  const dueCredits = credits.filter((credit) =>
+    credit.status === "pending" && credit.notifiedAt
+  );
+  reminderAlerts.replaceChildren();
+  for (const credit of dueCredits) {
+    const alert = document.createElement("div");
+    alert.className = "reminder-alert";
+    const text = document.createElement("span");
+    const action = credit.direction === "collect" ? "cobrar" : "pagar";
+    text.textContent = `Recordatorio: ${action} ${formatMoney(credit.amount)} a ${credit.party} — ${credit.description}.`;
+    const acknowledge = document.createElement("button");
+    acknowledge.className = "button credit-settle-button";
+    acknowledge.type = "button";
+    acknowledge.textContent = credit.direction === "collect" ? "Marcar cobrado" : "Marcar pagado";
+    acknowledge.addEventListener("click", () => settleCredit(credit.id));
+    alert.append(text, acknowledge);
+    reminderAlerts.append(alert);
+  }
+
+  const ordered = [...credits].sort((a, b) =>
+    (a.status === "settled") - (b.status === "settled") ||
+    a.dueAt.localeCompare(b.dueAt)
+  );
+  creditsEmptyState.hidden = ordered.length > 0;
+  for (const credit of ordered) {
+    const dueDate = new Date(credit.dueAt);
+    const overdue = credit.status === "pending" && dueDate.getTime() <= Date.now();
+    const item = document.createElement("article");
+    item.className = `credit-item${overdue ? " overdue" : ""}${credit.status === "settled" ? " settled" : ""}`;
+    const main = document.createElement("div");
+    main.className = "credit-main";
+    const title = document.createElement("strong");
+    title.textContent = `${credit.direction === "collect" ? "Por cobrar" : "Por pagar"} · ${formatMoney(credit.amount)} · ${credit.party}`;
+    const detail = document.createElement("span");
+    detail.textContent = `${credit.description} · Recordatorio: ${formatReminderDate(dueDate)}`;
+    main.append(title, detail);
+    const actions = document.createElement("div");
+    actions.className = "credit-actions";
+    const status = document.createElement("span");
+    status.className = `credit-status${overdue ? " overdue" : ""}${credit.status === "settled" ? " settled" : ""}`;
+    status.textContent = credit.status === "settled" ? "Pagado/cobrado" : overdue ? "Vencido" : "Pendiente";
+    actions.append(status);
+    if (credit.status === "pending") {
+      const button = document.createElement("button");
+      button.className = "button credit-settle-button";
+      button.type = "button";
+      button.textContent = credit.direction === "collect" ? "Marcar cobrado" : "Marcar pagado";
+      button.addEventListener("click", () => settleCredit(credit.id));
+      actions.append(button);
+    }
+    item.append(main, actions);
+    creditsList.append(item);
+  }
+}
+
+function settleCredit(id) {
+  const originalCredits = credits;
+  const now = new Date().toISOString();
+  credits = credits.map((credit) =>
+    credit.id === id ? { ...credit, status: "settled", settledAt: now } : credit
+  );
+  if (!saveCredits()) {
+    credits = originalCredits;
+    return;
+  }
+  const credit = credits.find((item) => item.id === id);
+  renderCredits();
+  showMessage(`${credit.direction === "collect" ? "Cobro" : "Pago"} marcado como completado.`);
+}
+
+function checkDueReminders() {
+  const now = Date.now();
+  const newlyDue = credits.filter((credit) =>
+    credit.status === "pending" && !credit.notifiedAt && Date.parse(credit.dueAt) <= now
+  );
+  if (newlyDue.length === 0) return;
+  const dueIds = new Set(newlyDue.map((credit) => credit.id));
+  const originalCredits = credits;
+  const notifiedAt = new Date(now).toISOString();
+  credits = credits.map((credit) => dueIds.has(credit.id) ? { ...credit, notifiedAt } : credit);
+  if (!saveCredits()) {
+    credits = originalCredits;
+    return;
+  }
+  renderCredits();
+  for (const credit of newlyDue) showSystemReminder(credit);
+}
+
+function showSystemReminder(credit) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const action = credit.direction === "collect" ? "Cobrar" : "Pagar";
+  const options = {
+    body: `${action} ${formatMoney(credit.amount)} · ${credit.party} · ${credit.description}`,
+    icon: "./icon.svg",
+    tag: `orbint-credit-${credit.id}`,
+  };
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.ready
+      .then((registration) => registration.showNotification(`Orbint: ${action}`, options))
+      .catch((error) => console.error("No se pudo mostrar la notificación del recordatorio.", error));
+  } else {
+    new Notification(`Orbint: ${action}`, options);
+  }
+}
+
+notificationsButton.addEventListener("click", async () => {
+  if (!("Notification" in window)) {
+    showMessage("Este navegador no admite notificaciones; los recordatorios se verán dentro de Orbint.", true);
+    return;
+  }
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission === "granted") {
+      notificationsButton.textContent = "Avisos activados";
+      showMessage("Avisos activados. Orbint debe permanecer abierto para revisar los vencimientos.");
+      checkDueReminders();
+    } else {
+      showMessage("No se concedió permiso. Los recordatorios seguirán visibles dentro de Orbint.", true);
+    }
+  } catch (error) {
+    console.error("No se pudo solicitar permiso de notificaciones.", error);
+    showMessage("No se pudo activar la notificación. Los recordatorios siguen visibles en Orbint.", true);
+  }
+});
+
+function updateNotificationButton() {
+  if (!("Notification" in window)) {
+    notificationsButton.textContent = "Avisos en pantalla";
+    return;
+  }
+  if (Notification.permission === "granted") notificationsButton.textContent = "Avisos activados";
+  if (Notification.permission === "denied") notificationsButton.textContent = "Permiso bloqueado";
+}
+
+document.querySelector("#export-credits-button").addEventListener("click", () => {
+  if (credits.length === 0) {
+    showMessage("Aún no hay créditos para exportar.", true);
+    return;
+  }
+  const columns = ["Tipo", "Cliente / Proveedor", "Concepto", "Monto GTQ", "Fecha de recordatorio", "Estado"];
+  const rows = credits.map((credit) => [
+    credit.direction === "collect" ? "Por cobrar" : "Por pagar",
+    credit.party,
+    credit.description,
+    credit.amount.toFixed(2),
+    formatReminderDate(new Date(credit.dueAt)),
+    credit.status === "settled" ? "Pagado/cobrado" : "Pendiente",
+  ]);
+  const csv = [columns, ...rows].map((row) => row.map(csvCell).join(";")).join("\r\n");
+  downloadBlob(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }), `orbint-creditos-${localDateString()}.csv`);
+  showMessage("Copia de créditos descargada en CSV.");
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) checkDueReminders();
+});
+window.setInterval(checkDueReminders, 30_000);
 
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (SpeechRecognition) {
@@ -303,11 +652,33 @@ function normalizeSpanish(text) {
 
 function answerLocalQuestion(question) {
   const normalized = normalizeSpanish(question);
+  if (/\b(credito|creditos|cobrar|cobro|cobros|por pagar|por cobrar|pendiente|pendientes)\b/.test(normalized) ||
+      /\bdebo\s+(cobrar|pagar)\b/.test(normalized) ||
+      /\ba quien\s+(le\s+)?(cobro|pago)\b/.test(normalized)) {
+    const collectOnly = /\b(cobrar|cobro|por cobrar)\b/.test(normalized);
+    const payOnly = /\b(pagar|pago|por pagar)\b/.test(normalized);
+    let pending = credits.filter((credit) => credit.status === "pending");
+    if (collectOnly && !payOnly) pending = pending.filter((credit) => credit.direction === "collect");
+    if (payOnly && !collectOnly) pending = pending.filter((credit) => credit.direction === "pay");
+    if (pending.length === 0) {
+      if (collectOnly && !payOnly) return "No tienes créditos pendientes por cobrar.";
+      if (payOnly && !collectOnly) return "No tienes créditos pendientes por pagar.";
+      return "No tienes créditos pendientes por cobrar o pagar.";
+    }
+    const toCollect = pending.filter((credit) => credit.direction === "collect");
+    const toPay = pending.filter((credit) => credit.direction === "pay");
+    const totalCollect = toCollect.reduce((sum, credit) => sum + credit.amount, 0);
+    const totalPay = toPay.reduce((sum, credit) => sum + credit.amount, 0);
+    const details = pending.slice(0, 5).map((credit) =>
+      `${credit.direction === "collect" ? "Cobrar a" : "Pagar a"} ${credit.party}: ${formatMoney(credit.amount)} (${formatReminderDate(new Date(credit.dueAt))})`
+    );
+    return `Pendientes: ${toCollect.length} por cobrar (${formatMoney(totalCollect)}) y ${toPay.length} por pagar (${formatMoney(totalPay)}).\n${details.join("\n")}`;
+  }
   if (/\b(hola|buenas|buenos dias|buenas tardes|buenas noches)\b/.test(normalized)) {
     return "¡Hola! Puedo resumir tus entradas y salidas por fecha, calcular el balance o mostrar los movimientos recientes. Por ejemplo: “¿Cuánto gasté esta semana?”";
   }
   if (/\b(ayuda|que puedes hacer|como te uso)\b/.test(normalized)) {
-    return "Puedo consultar los movimientos guardados aquí: “¿Cuánto entró hoy?”, “¿Cuánto gasté esta semana?”, “¿Cuál es mi balance de este mes?” o “Muéstrame los últimos movimientos”. Todo se calcula en este dispositivo.";
+    return "Puedo consultar movimientos y créditos pendientes aquí. Prueba “¿Cuánto entró hoy?”, “¿Cuál es mi balance de este mes?”, “¿A quién debo pagar?” o “Muéstrame los últimos movimientos”. Para crear un crédito escribe “di a crédito 250 venta” o “me dieron a crédito 400 compra” y completa el recordatorio. Todo se calcula en este dispositivo.";
   }
 
   const { start, end, label } = getQuestionPeriod(normalized);
@@ -674,6 +1045,9 @@ document.querySelector("#install-button").addEventListener("click", async () => 
 
 dateInput.value = localDateString();
 render();
+renderCredits();
+updateNotificationButton();
+checkDueReminders();
 
 if ("serviceWorker" in navigator && window.isSecureContext) {
   navigator.serviceWorker.register("./service-worker.js").catch((error) => {

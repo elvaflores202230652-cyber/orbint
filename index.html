@@ -59,7 +59,7 @@
           <form id="movement-form">
             <label class="sr-only" for="command">Describe la entrada o salida</label>
             <div class="command-row">
-              <input id="command" name="command" type="text" autocomplete="off" placeholder="Ej.: entra 125 venta efectivo" required>
+              <input id="command" name="command" type="text" autocomplete="off" placeholder="Ej.: entra 125 venta efectivo o di a crédito 250" required>
               <button id="voice-button" class="button button-outline voice-button" type="button" aria-label="Dictar movimiento" aria-pressed="false">
                 <span aria-hidden="true">🎙</span> Hablar
               </button>
@@ -70,10 +70,71 @@
               <label for="movement-date">Fecha
                 <input id="movement-date" name="date" type="date" required>
               </label>
-              <p class="input-hint">Prueba: <button class="example-command" type="button" data-command="entra 125 venta efectivo">entra 125 venta efectivo</button> · <button class="example-command" type="button" data-command="sale 18.50 transporte">sale 18.50 transporte</button></p>
+              <p class="input-hint">Prueba: <button class="example-command" type="button" data-command="entra 125 venta efectivo">entra 125 venta efectivo</button> · <button class="example-command" type="button" data-command="sale 18.50 transporte">sale 18.50 transporte</button> · <button class="example-command" type="button" data-command="di a crédito 250 venta">di a crédito 250 venta</button> · <button class="example-command" type="button" data-command="me dieron a crédito 400 compra">me dieron a crédito 400 compra</button></p>
             </div>
             <p id="form-message" class="form-message" role="status" aria-live="polite"></p>
           </form>
+        </section>
+
+        <section id="credit-entry-card" class="credit-entry-card" aria-labelledby="credit-entry-title" hidden>
+          <div class="records-heading">
+            <div>
+              <p class="eyebrow">CUENTA A CRÉDITO</p>
+              <h2 id="credit-entry-title">Programar recordatorio para cobrar</h2>
+            </div>
+            <span id="credit-direction-badge" class="type-pill in">Por cobrar</span>
+          </div>
+          <form id="credit-form">
+            <div class="credit-fields">
+              <label>Cliente o proveedor
+                <input id="credit-party" type="text" maxlength="100" placeholder="Nombre de la persona o negocio" required>
+              </label>
+              <label>Concepto
+                <input id="credit-description" type="text" maxlength="160" placeholder="Descripción del crédito" required>
+              </label>
+              <label>Monto (GTQ)
+                <input id="credit-amount" type="number" min="0.01" step="0.01" required>
+              </label>
+              <label>Recordarme
+                <select id="credit-interval">
+                  <option value="minutes">En minutos</option>
+                  <option value="hours">En horas</option>
+                  <option value="days" selected>En días</option>
+                  <option value="weeks">En semanas</option>
+                  <option value="calendar">Elegir fecha en calendario</option>
+                </select>
+              </label>
+              <label id="credit-quantity-field">Cantidad
+                <input id="credit-quantity" type="number" min="1" max="525600" value="1" required>
+              </label>
+              <label id="credit-date-field" hidden>Fecha
+                <input id="credit-date" type="date">
+              </label>
+              <label id="credit-time-field" hidden>Hora
+                <input id="credit-time" type="time" value="09:00">
+              </label>
+            </div>
+            <p id="credit-due-preview" class="credit-due-preview" aria-live="polite"></p>
+            <div class="credit-form-actions">
+              <button class="button button-primary" type="submit">Guardar y recordar</button>
+              <button id="cancel-credit-button" class="button button-outline" type="button">Cancelar</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="credits-section" aria-labelledby="credits-title">
+          <div class="records-heading">
+            <div>
+              <p class="eyebrow">SEGUIMIENTO</p>
+              <h2 id="credits-title">Por cobrar y por pagar</h2>
+            </div>
+            <button id="enable-notifications-button" class="button button-outline" type="button">Activar avisos</button>
+          </div>
+          <div id="reminder-alerts" class="reminder-alerts" role="status" aria-live="polite"></div>
+          <div id="credits-list" class="credits-list"></div>
+          <p id="credits-empty-state" class="credits-empty-state">Aquí aparecerán los créditos pendientes. Los avisos se muestran cuando Orbint está abierto.</p>
+          <button id="export-credits-button" class="button button-outline credit-export-button" type="button">Descargar créditos CSV</button>
+          <p class="privacy-note">“Di a crédito” crea una cuenta por cobrar; “me dieron a crédito” crea una cuenta por pagar. No cambia la caja. El aviso no puede sonar si cierras Orbint.</p>
         </section>
 
         <section class="dot-chat-card" aria-labelledby="dot-chat-title">
@@ -87,14 +148,14 @@
             <span class="local-ai-badge"><span aria-hidden="true"></span> Sin enviar datos</span>
           </div>
           <div id="dot-chat-log" class="dot-chat-log" role="log" aria-live="polite" aria-relevant="additions">
-            <p class="chat-message dot-message"><strong>Dot</strong> Hola. Puedo resumir tus entradas y salidas. Prueba: “¿Cuánto entró hoy?” o “¿Cuáles fueron mis últimos movimientos?”.</p>
+            <p class="chat-message dot-message"><strong>Dot</strong> Hola. Puedo resumir tu caja y revisar créditos pendientes. Prueba: “¿Cuánto entró hoy?” o “¿A quién debo pagar?”.</p>
           </div>
           <form id="dot-chat-form" class="dot-chat-form">
             <label class="sr-only" for="dot-chat-input">Escribe una pregunta para Dot</label>
             <input id="dot-chat-input" type="text" maxlength="300" autocomplete="off" placeholder="Pregunta por ejemplo: ¿Cuánto salió esta semana?" required>
             <button class="button button-primary" type="submit">Preguntar</button>
           </form>
-          <p class="chat-privacy-note">Dot responde con reglas locales, no es una IA generativa ni asesor contable. Tus preguntas y movimientos no salen de este dispositivo.</p>
+          <p class="chat-privacy-note">Dot responde con reglas locales, no es una IA generativa ni asesor contable. Puede revisar los créditos pendientes; tus preguntas y movimientos no salen de este dispositivo.</p>
         </section>
 
         <section class="records-section" aria-labelledby="records-title">
@@ -147,7 +208,7 @@
       </main>
 
       <footer class="footer">
-        <span>Orbint · Dot funciona localmente con comandos sencillos.</span>
+        <span>Orbint · Dot, caja y recordatorios se procesan en este dispositivo.</span>
         <button id="clear-button" class="text-button" type="button">Borrar movimientos</button>
       </footer>
     </div>
